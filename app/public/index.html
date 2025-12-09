@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Test App - Simple Planner</title>
+<style>
+body { font-family: Arial, sans-serif; padding: 2rem; max-width: 700px; margin: auto; }
+input, button, textarea { width: 100%; padding: .6rem; margin: .5rem 0; }
+.result { background:#f6f6f8; padding:1rem; border-radius:6px; margin-top:1rem;}
+</style>
+</head>
+<body>
+<h1>Test App — Simple Planner</h1>
+<p>Ask what you're searching for (e.g., "plan a study routine"). The assistant returns suggestions and a Google search link.</p>
+
+
+<form id="askForm">
+<input id="q" placeholder="What are you searching for?" required />
+<button type="submit">Ask</button>
+</form>
+
+
+<div id="result" class="result" style="display:none;"></div>
+
+
+<script>
+document.getElementById('askForm').addEventListener('submit', async (e) => {
+e.preventDefault();
+const q = document.getElementById('q').value.trim();
+if(!q) return;
+const res = await fetch('/api/ask', {
+method: 'POST',
+headers: {'Content-Type':'application/json'},
+body: JSON.stringify({ q })
+});
+const data = await res.json();
+const el = document.getElementById('result');
+if(data.error) {
+el.style.display='block';
+el.textContent = data.error;
+} else {
+el.style.display='block';
+el.innerHTML = `<strong>Answer:</strong><pre style="white-space:pre-wrap;">${data.answer}</pre><p><a href="${data.google}" target="_blank">Open Google search for "${q}"</a></p>`;
+}
+});
+</script>
+</body>
+</html>

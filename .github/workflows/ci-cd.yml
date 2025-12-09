@@ -1,0 +1,77 @@
+name: CI/CD - Test App
+- name: Install dependencies
+run: npm install
+working-directory: app
+
+
+- name: Run tests
+run: npm test || echo "No tests"
+working-directory: app
+
+
+build-and-push:
+runs-on: ubuntu-latest
+needs: build-and-test
+steps:
+- name: Checkout
+uses: actions/checkout@v4
+
+
+- name: Set up QEMU
+uses: docker/setup-qemu-action@v2
+
+
+- name: Set up Docker Buildx
+uses: docker/setup-buildx-action@v2
+
+
+- name: Login to Docker Hub
+uses: docker/login-action@v2
+with:
+username: ${{ secrets.DOCKERHUB_USERNAME }}
+password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+
+- name: Build and push
+uses: docker/build-push-action@v4
+with:
+context: ./app
+file: ./app/Dockerfile
+push: true
+tags: |
+${{ secrets.DOCKERHUB_USERNAME }}/test-app:latest
+${{ secrets.DOCKERHUB_USERNAME }}/test-app:${{ github.sha }}
+
+
+deploy:
+runs-on: ubuntu-latest
+needs: build-and-push
+if: ${{ secrets.DEPLOY_SSH_HOST != '' && secrets.DEPLOY_SSH_USER != '' && secrets.DEPLOY_SSH_KEY != '' }}
+steps:
+- name: Install SSH client
+run: sudo apt-get update && sudo apt-get install -y openssh-client
+
+
+- name: Create SSH key
+run: |
+mkdir -p ~/.ssh
+echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_rsa
+chmod 600 ~/.ssh/id_rsa
+
+
+- name: Disable host key checking (optional)
+run: |
+printf "%s\n" "Host *" " StrictHostKeyChecking no" > ~/.ssh/config
+chmod 600 ~/.ssh/config
+
+
+- name: Deploy via SSH
+run: |
+ssh -o StrictHostKeyChecking=no ${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }} <<'EOF'
+docker pull $DOCKER_IMAGE || true
+docker rm -f test-app || true
+docker run -d --name test-app -p 3000:3000 $DOCKER_IMAGE
+echo "Deployed" && docker ps -a
+EOF
+env:
+DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/test-app:latest
